@@ -2313,27 +2313,19 @@ if test "$Py_LTO" = 'true' ; then
   LDFLAGS_NODIST="$LDFLAGS_NODIST $LTOFLAGS"
 fi
 
-# On Linux x86-64, use the gnu2 TLSDESC dialect instead of classic GD/LD
-# (__tls_get_addr) or initial-exec (DF_STATIC_TLS): startup-loaded DSOs get a
-# register-preserving static offset, static builds relax to local-exec, and
-# late dlopen falls back to dynamic TLS when static TLS surplus is full.
+# gh-XXXX: On Linux x86-64, use the gnu2 TLSDESC dialect instead of classic
+# GD/LD (__tls_get_addr) or initial-exec (DF_STATIC_TLS): startup-loaded DSOs
+# get a register-preserving static offset, static builds relax to local-exec,
+# and late dlopen falls back to dynamic TLS when static TLS surplus is full.
 case "$ac_sys_system/$host_cpu" in
-  Linux/x86_64|Linux/amd64)
+  Linux/x86_64)
     AS_VAR_IF([ac_cv_gcc_compat], [yes], [
       AX_CHECK_COMPILE_FLAG([-mtls-dialect=gnu2], [
         CFLAGS_NODIST="$CFLAGS_NODIST -mtls-dialect=gnu2"
+        # Clang does not record the TLS dialect in LTO bitcode, so it must
+        # also be passed at link time, where LTO code generation happens.
         if test "$Py_LTO" = 'true' && test "$ac_cv_cc_name" = 'clang'; then
-          AC_CACHE_CHECK([for -Wl,-plugin-opt=-enable-tlsdesc], [ac_cv_wl_plugin_opt_enable_tlsdesc], [
-            save_LDFLAGS="$LDFLAGS"
-            LDFLAGS="$LDFLAGS $LDFLAGS_NODIST -Wl,-plugin-opt=-enable-tlsdesc"
-            AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
-              [ac_cv_wl_plugin_opt_enable_tlsdesc=yes],
-              [ac_cv_wl_plugin_opt_enable_tlsdesc=no])
-            LDFLAGS="$save_LDFLAGS"
-          ])
-          AS_VAR_IF([ac_cv_wl_plugin_opt_enable_tlsdesc], [yes], [
-            LDFLAGS_NODIST="$LDFLAGS_NODIST -Wl,-plugin-opt=-enable-tlsdesc"
-          ])
+          LDFLAGS_NODIST="$LDFLAGS_NODIST -mtls-dialect=gnu2"
         fi
       ], [], [-Werror])
     ])

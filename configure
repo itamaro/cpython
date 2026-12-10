@@ -9486,12 +9486,12 @@ LIBS=$save_LIBS
   LDFLAGS_NODIST="$LDFLAGS_NODIST $LTOFLAGS"
 fi
 
-# On Linux x86-64, use the gnu2 TLSDESC dialect instead of classic GD/LD
-# (__tls_get_addr) or initial-exec (DF_STATIC_TLS): startup-loaded DSOs get a
-# register-preserving static offset, static builds relax to local-exec, and
-# late dlopen falls back to dynamic TLS when static TLS surplus is full.
+# gh-XXXX: On Linux x86-64, use the gnu2 TLSDESC dialect instead of classic
+# GD/LD (__tls_get_addr) or initial-exec (DF_STATIC_TLS): startup-loaded DSOs
+# get a register-preserving static offset, static builds relax to local-exec,
+# and late dlopen falls back to dynamic TLS when static TLS surplus is full.
 case "$ac_sys_system/$host_cpu" in
-  Linux/x86_64|Linux/amd64)
+  Linux/x86_64)
     if test "x$ac_cv_gcc_compat" = xyes
 then :
 
@@ -9532,48 +9532,10 @@ if test "x$ax_cv_check_cflags__Werror__mtls_dialect_gnu2" = xyes
 then :
 
         CFLAGS_NODIST="$CFLAGS_NODIST -mtls-dialect=gnu2"
+        # Clang does not record the TLS dialect in LTO bitcode, so it must
+        # also be passed at link time, where LTO code generation happens.
         if test "$Py_LTO" = 'true' && test "$ac_cv_cc_name" = 'clang'; then
-          { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for -Wl,-plugin-opt=-enable-tlsdesc" >&5
-printf %s "checking for -Wl,-plugin-opt=-enable-tlsdesc... " >&6; }
-if test ${ac_cv_wl_plugin_opt_enable_tlsdesc+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e)
-            save_LDFLAGS="$LDFLAGS"
-            LDFLAGS="$LDFLAGS $LDFLAGS_NODIST -Wl,-plugin-opt=-enable-tlsdesc"
-            cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-int
-main (void)
-{
-
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_c_try_link "$LINENO"
-then :
-  ac_cv_wl_plugin_opt_enable_tlsdesc=yes
-else case e in #(
-  e) ac_cv_wl_plugin_opt_enable_tlsdesc=no ;;
-esac
-fi
-rm -f core conftest.err conftest.$ac_objext conftest.beam \
-    conftest$ac_exeext conftest.$ac_ext
-            LDFLAGS="$save_LDFLAGS"
-           ;;
-esac
-fi
-{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_cv_wl_plugin_opt_enable_tlsdesc" >&5
-printf "%s\n" "$ac_cv_wl_plugin_opt_enable_tlsdesc" >&6; }
-          if test "x$ac_cv_wl_plugin_opt_enable_tlsdesc" = xyes
-then :
-
-            LDFLAGS_NODIST="$LDFLAGS_NODIST -Wl,-plugin-opt=-enable-tlsdesc"
-
-fi
+          LDFLAGS_NODIST="$LDFLAGS_NODIST -mtls-dialect=gnu2"
         fi
 
 else case e in #(
