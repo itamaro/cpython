@@ -1717,7 +1717,8 @@ then
   CYGWIN*)
     enable_shared="yes";;
   *)
-    enable_shared="no";;
+    # BENCHMARK ONLY: default to a shared libpython.
+    enable_shared="yes";;
   esac
 fi
 AC_MSG_RESULT([$enable_shared])
@@ -1831,6 +1832,9 @@ if test $enable_shared = "yes"; then
     Linux*|GNU*|NetBSD*|FreeBSD*|DragonFly*|OpenBSD*|VxWorks*)
       LDLIBRARY='libpython$(LDVERSION).so'
       BLDLIBRARY='-L. -lpython$(LDVERSION)'
+      # BENCHMARK ONLY: let the uninstalled ./python find libpython in the
+      # build directory without LD_LIBRARY_PATH.
+      BLDLIBRARY="-Wl,-rpath,`pwd` $BLDLIBRARY"
       RUNSHARED=LD_LIBRARY_PATH=`pwd`${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}
 
       # The Android Gradle plugin will only package libraries whose names end
