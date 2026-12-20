@@ -297,16 +297,17 @@ class BuildDetailsRelativePathsTests(unittest.TestCase):
 
 def generate_data(**config_vars):
     """Generate build-details data with overridden config vars."""
+    paths = sysconfig.get_paths()
     data = build_details.BuildDetails.from_data(
         platform=sysconfig.get_platform(),
         config_vars=sysconfig.get_config_vars() | config_vars,
-        paths=sysconfig.get_paths(),
-        # On iOS and friends, the the headers aren't available in the
-        # emulator, so we can't build VersionInfo from patchlevel.h.
+        paths=paths,
+        # Not every installation has the headers (e.g. iOS), so we can't
+        # always build VersionInfo from patchlevel.h.
         version_info=(
-            build_details.VersionInfo.from_object(sys.version_info)
-            if sys.platform in ('ios', 'tvos', 'watchos', 'visionos')
-            else None
+            None
+            if os.path.isfile(os.path.join(paths['include'], 'patchlevel.h'))
+            else build_details.VersionInfo.from_object(sys.version_info)
         ),
     ).as_json()
     return json.loads(data)
@@ -383,6 +384,7 @@ class BuildDetailsVersionTests(unittest.TestCase):
             platform=sysconfig.get_platform(),
             config_vars=sysconfig.get_config_vars(),
             paths=paths,
+            extension_suffixes=importlib.machinery.EXTENSION_SUFFIXES,
         )
 
         self.assertEqual(data.language.version_info, build_details.VersionInfo(

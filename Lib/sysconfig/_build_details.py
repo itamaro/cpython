@@ -281,13 +281,19 @@ class SuffixesV1(SchemaBase, schema=(1, 0)):
         )
 
     @classmethod
-    def from_data(cls, config_vars: dict[str, str]) -> SuffixesV1:
+    def from_data(
+        cls,
+        config_vars: dict[str, str],
+        extension_suffixes: list[str] | None = None,
+    ) -> SuffixesV1:
+        if extension_suffixes is None:
+            extension_suffixes = cls._calculate_extension_suffixes(config_vars)
         return cls(
             source=importlib.machinery.SOURCE_SUFFIXES,
             bytecode=importlib.machinery.BYTECODE_SUFFIXES,
             #optimized_bytecode=importlib.machinery.OPTIMIZED_BYTECODE_SUFFIXES,
             #debug_bytecode=importlib.machinery.DEBUG_BYTECODE_SUFFIXES,
-            extensions=cls._calculate_extension_suffixes(config_vars),
+            extensions=extension_suffixes,
         )
 
     @classmethod
@@ -300,10 +306,12 @@ class SuffixesV1(SchemaBase, schema=(1, 0)):
         _PyImport_DynLoadFiletab in Python/dynload_*.c. The two are kept in sync
         by test_build_details.BuildDetailsTargetTests.test_native_extension_suffixes.
         """
-        if os.name != 'posix':
-            return importlib.machinery.EXTENSION_SUFFIXES
-
-        dynloadfile = sysconfig_vars['DYNLOADFILE']
+        dynloadfile = sysconfig_vars.get('DYNLOADFILE')
+        if dynloadfile is None:
+            raise ValueError(
+                'Cannot calculate the extension suffixes from this data, '
+                'pass extension_suffixes explicitly'
+            )
         if dynloadfile == 'dynload_stub.o':
             return None  # Not supported
         if dynloadfile == 'dynload_hpux.o':
@@ -414,6 +422,7 @@ class BuildDetailsV1(SchemaBase, schema=(1, 0)):
             paths=sysconfig.get_paths(),
             version_info=VersionInfo.from_object(sys.version_info),
             implementation=Implementation.from_object(sys.implementation),
+            extension_suffixes=importlib.machinery.EXTENSION_SUFFIXES,
         )
 
     @classmethod
@@ -424,6 +433,7 @@ class BuildDetailsV1(SchemaBase, schema=(1, 0)):
         paths: dict[str, str],
         version_info: VersionInfo | None = None,
         implementation: Implementation | None = None,
+        extension_suffixes: list[str] | None = None,
     ) -> BuildDetailsV1:
         """Generate the build-details.json data from the specified interpreter data."""
         default_scheme_paths = types.SimpleNamespace({
@@ -456,7 +466,7 @@ class BuildDetailsV1(SchemaBase, schema=(1, 0)):
 
         data.base_prefix = config_vars['installed_base']
         data.base_interpreter = default_scheme_paths.scripts / interpreter_name
-        data.platform = sysconfig.get_platform()
+        data.platform = platform
         data.implementation = implementation or Implementation.from_data(config_vars, paths, version_info)
 
         if not version_info:
@@ -473,17 +483,17 @@ class BuildDetailsV1(SchemaBase, schema=(1, 0)):
             flags=tuple(config_vars['ABIFLAGS']),
         )
         data.libpython = LibpythonV1()
-        data.suffixes = SuffixesV1.from_data(config_vars)
+        data.suffixes = SuffixesV1.from_data(config_vars, extension_suffixes)
         data.c_api = CAPIV1(
             headers=INCLUDEPY,
         )
 
         if platform.startswith(('win-', 'win32-')):
             # Windows can only use a dynamic library or a static library.
-            # If it's using a dynamic library, sys.dllhandle will be set.
+            # sysconfig only sets LDLIBRARY when there is a Python DLL.
             # Static builds on Windows are not really well supported, though.
             # More context: https://github.com/python/cpython/issues/110234
-            has_dynamic_library = hasattr(sys, 'dllhandle')
+            has_dynamic_library = bool(LDLIBRARY)
             has_static_library = not has_dynamic_library
             static_library_dir = LIBDIR
             dynamic_library_dir = LIBDIR
@@ -573,21 +583,14 @@ def generate(
     steps. If **install_path** is not specified, it will default to
     **output_path**.
     """
-    # When cross-compiling, generate purely from sysconfig data, as that's more
-    # reliable than introspecting.
-    if '_PYTHON_HOST_PLATFORM' in os.environ:
-        host_name = os.environ['_PYTHON_HOST_PLATFORM'].split('-')[0]
+    # The Makefile build generates purely from sysconfig data, which describes
+    # the interpreter being built. With --with-build-python (cross-compiling or
+    # not) that is not the interpreter running this code.
+    if sysconfig.is_python_build() and os.name == 'posix':
         data = BuildDetails.from_data(
             platform=sysconfig.get_platform(),
             config_vars=sysconfig.get_config_vars(),
             paths=sysconfig.get_paths(),
-            # On iOS and friends, the the headers aren't available in the
-            # emulator, so we can't build VersionInfo from patchlevel.h.
-            version_info=(
-                VersionInfo.from_object(sys.version_info)
-                if host_name in ('ios', 'tvos', 'watchos', 'visionos')
-                else None
-            )
         )
     else:
         data = BuildDetails.from_interpreter()
