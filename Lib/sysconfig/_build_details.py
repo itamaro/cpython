@@ -405,7 +405,9 @@ class BuildDetailsV1(SchemaBase, schema=(1, 0)):
             elif isinstance(value, pathlib.Path):
                 data[key] = os.fspath(value)
                 # Join '.' so that the it is formated as './path' instead of 'path'.
-                if not value.is_absolute():
+                # base_prefix is relative to the file's directory, not to
+                # itself, and is left as is.
+                if not value.is_absolute() and key != 'base_prefix':
                     data[key] = os.path.join('.', data[key])
         return data
 

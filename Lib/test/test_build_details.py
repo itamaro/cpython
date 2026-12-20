@@ -256,7 +256,7 @@ class BuildDetailsRelativePathsTests(unittest.TestCase):
                 data_rel_path = json.loads(f.read())
 
         # base_prefix is relative to the config file's directory...
-        self.assertEqual(data_rel_path['base_prefix'], os.path.join('.', '..', '..'))
+        self.assertEqual(data_rel_path['base_prefix'], os.path.join('..', '..'))
         # ...while the other paths are still relative to base_prefix.
         self.check_relative_paths(data_abs_path, data_rel_path)
 
